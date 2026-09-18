@@ -1,41 +1,36 @@
-from thermodynamics_test import *
+from thermodynamics import *
 import matplotlib.pyplot as plt
 import os
+import re
 
 # -------------------------
 # --- TEXT REPORTING
 # -------------------------
-def write_report(component, filename_suffix="_report.txt", file_dir_path="reports"):
+def write_report(engine, filename_suffix="_report.txt", file_dir_path="reports"):
     """
     Exports simulation results to a formatted text file.
-    
-    Args:
-        component: The component or engine object to report on.
-        filename_suffix: Suffix for the file (e.g. "_report.txt").
-        file_dir_path: Folder to save the report in.
     """
-    # Create directory if it doesn't exist
     os.makedirs(file_dir_path, exist_ok=True)
-    
-    # Construct full path
-    filename = f"{component.name.replace(' ', '_')}{filename_suffix}"
+    filename = f"{engine.name.replace(' ', '_')}{filename_suffix}"
     file_path = os.path.join(file_dir_path, filename)
+    
+    # Retrieve number of cylinders for total math expansion
+    cylinders = engine.geometry.cylinders if hasattr(engine, 'geometry') else 1
     
     with open(file_path, "w", encoding="utf-8") as f:
         # --- HEADER ---
-        f.write(f"{'='*70}\n")
-        f.write(f"       SIMULATION REPORT: {component.name}\n")
-        f.write(f"{'='*70}\n\n")
+        f.write(f"{'='*85}\n")
+        f.write(f"       SIMULATION REPORT: {engine.name}\n")
+        f.write(f"{'='*85}\n\n")
 
         # --- 1. CYCLE PERFORMANCE ---
         f.write(f"--- CYCLE PERFORMANCE ---\n")
-        f.write(f"Total Heat Added (Qin):     {component.Q_in:10.2f} J\n")
-        f.write(f"Total Heat Rejected (Qout): {component.Q_out:10.2f} J\n")
-        f.write(f"Net Work Output (Wnet):     {component.W:10.2f} J\n")
+        f.write(f"Total Heat Added (Qin):     {engine.Q_in:10.2f} J\n")
+        f.write(f"Total Heat Rejected (Qout): {engine.Q_out:10.2f} J\n")
+        f.write(f"Net Work Output (Wnet):     {engine.W:10.2f} J\n")
         
-        # Safe Efficiency Calculation
-        if component.Q_in > 0:
-            eff = (component.W / component.Q_in) * 100
+        if engine.Q_in > 0:
+            eff = (engine.W / engine.Q_in) * 100
             f.write(f"Thermal Efficiency:         {eff:10.2f} %\n")
         else:
             f.write(f"Thermal Efficiency:                N/A\n")
@@ -43,51 +38,73 @@ def write_report(component, filename_suffix="_report.txt", file_dir_path="report
 
         # --- 2. STATE POINTS TABLE ---
         f.write(f"--- STATE POINTS ---\n")
-        # Define column widths: ID | P[bar] | T[K] | v[m3/kg] | V[L] | m[kg]
-        header_pts = (f"{'ID':<3} | {'P [bar]':>10} | {'T [K]':>8} | "
-                      f"{'v [m3/kg]':>10} | {'V [L]':>10} | {'m [kg]':>10}")
+        header_pts = (f"{'ID':<4} | {'P [bar]':>9} | {'T [K]':>8} | "
+                      f"{'v [m3/kg]':>10} | {'V [l/cyl]':>10} | {'m [kg/cyl]':>10} | "
+                      f"{'V_total [l]':>11} | {'m_total [kg]':>12}")
         f.write(header_pts + "\n")
         f.write("-" * len(header_pts) + "\n")
 
-        # Sort points by ID to ensure order 1->2->3...
-        # Iterating over .values() because points is now a dictionary
-        sorted_points = sorted(component.points.values(), key=lambda x: str(x.id))
+        # Sort points mathematically (handles IDs like '10' vs '2' and clones like '3c')
+        def sort_key(pt):
+            match = re.match(r"(\d+)", str(pt.id))
+            return (int(match.group(1)), str(pt.id)[len(match.group(1)):]) if match else (0, str(pt.id))
+            
+        sorted_points = sorted(engine.points.values(), key=sort_key)
         
         for pt in sorted_points:
             p_bar = pt.props.get('p', 0) / 1e5
-            v_liters = pt.props.get('V', 0) * 1000
             t_val = pt.props.get('T', 0)
             v_spec = pt.props.get('v', 0)
-            m_val = pt.props.get('m', 0)
             
-            line = (f"{pt.id:<3} | {p_bar:10.3f} | {t_val:8.1f} | "
-                    f"{v_spec:10.4f} | {v_liters:10.4f} | {m_val:10.5f}")
+            # Base values are now per-cylinder due to updated mass scaling
+            m_cyl = pt.props.get('m', 0)
+            V_cyl_l = pt.props.get('V', 0) * 1000
+            
+            # Calculate total extensive values dynamically
+            m_tot = m_cyl * cylinders
+            V_tot_l = V_cyl_l * cylinders
+            
+            line = (f"{pt.id:<4} | {p_bar:9.3f} | {t_val:8.1f} | "
+                    f"{v_spec:10.4f} | {V_cyl_l:10.4f} | {m_cyl:10.5f} | "
+                    f"{V_tot_l:11.4f} | {m_tot:12.5f}")
             f.write(line + "\n")
         f.write("\n")
 
         # --- 3. PROCESS TABLE ---
         f.write(f"--- PROCESS ENERGY BREAKDOWN ---\n")
-        # Columns: Process | w(spec) | W(total) | q(spec) | Q(total)
-        header_proc = (f"{'Process Name':<30} | {'w [kJ/kg]':>10} | {'W [J]':>10} | "
-                       f"{'q [kJ/kg]':>10} | {'Q [J]':>10}")
+        header_proc = (f"{'Process Name':<30} | {'w [kJ/kg]':>10} | {'W_tot [J]':>10} | "
+                       f"{'q [kJ/kg]':>10} | {'Q_tot [J]':>10}")
         f.write(header_proc + "\n")
         f.write("-" * len(header_proc) + "\n")
 
-        for p in component.processes:
-            line = (f"{p.name:<30} | "
-                    f"{p.w/1000:10.2f} | {p.W:10.1f} | "
-                    f"{p.q/1000:10.2f} | {p.Q:10.1f}")
+        for p in engine.processes:
+            # Scale per-cylinder process energy back to total engine output for reporting
+            W_tot = p.W * cylinders
+            Q_tot = p.Q * cylinders
+            line = (f"{p.name:<30} | {p.w/1000:10.2f} | {W_tot:10.1f} | "
+                    f"{p.q/1000:10.2f} | {Q_tot:10.1f}")
             f.write(line + "\n")
             
+        # Inject Virtual Pump data if applicable
+        cyl_comp = next((c for c in engine.components if c.__class__.__name__ == 'Cylinder'), None)
+        vp = getattr(cyl_comp, 'virtual_pump', None) if cyl_comp else None
+        
+        if vp:
+            W_tot = vp.W * cylinders
+            Q_tot = vp.Q * cylinders
+            line = (f"{vp.name:<30} | {vp.w/1000:10.2f} | {W_tot:10.1f} | "
+                    f"{vp.q/1000:10.2f} | {Q_tot:10.1f}")
+            f.write(line + "\n")
+
         f.write("-" * len(header_proc) + "\n")
         
         # Totals Row
-        w_net_spec = sum(p.w for p in component.processes)
-        q_net_spec = sum(p.q for p in component.processes)
-        net_Q_total = component.Q_in - component.Q_out
+        w_net_spec = sum(p.w for p in engine.processes) + (vp.w if vp else 0)
+        q_net_spec = sum(p.q for p in engine.processes) + (vp.q if vp else 0)
+        net_Q_total = engine.Q_in - engine.Q_out
         
         line_total = (f"{'TOTALS':<30} | "
-                      f"{w_net_spec/1000:10.2f} | {component.W:10.1f} | "
+                      f"{w_net_spec/1000:10.2f} | {engine.W:10.1f} | "
                       f"{q_net_spec/1000:10.2f} | {net_Q_total:10.1f}")
         f.write(line_total + "\n")
         
@@ -111,7 +128,6 @@ def print_report(component):
 # -------------------------
 # --- PLOTTING FUNCTIONS
 # -------------------------
-
 def _plot_on_axis(ax, cycles, mode, log_x=False, log_y=False):
     """
     Internal helper function to draw a specific diagram type on a given matplotlib axis.
@@ -148,16 +164,29 @@ def _plot_on_axis(ax, cycles, mode, log_x=False, log_y=False):
 
     # --- PLOT LOOP ---
     for idx, cyc in enumerate(cycle_list):
+        # Hide Turbine from the Total Volume (pV) diagram
+        if mode == 'pV' and 'turbine' in cyc.name.lower():
+            continue
+
         col = colors[idx % len(colors)]
         label_added = False 
+        hidden_points = set()
         
         # 1. Draw Processes (Lines)
         for p in cyc.processes:
-            # We trust the Process object to have updated path arrays (via update_mass)
+            pumping_names = ["Exhaust Blowdown", "Exhaust Stroke", "Valve Transition", "Intake Stroke"]
+            
+            # Hide physical Pumping Loop from both pv and ts diagrams
+            if mode in ['pv', 'ts'] and p.name in pumping_names:
+                # Flag the intermediate pumping points to be hidden (excludes the final return to Point 1)
+                if p.name != "Intake Stroke":
+                    hidden_points.add(p.end.id)
+                continue
+
             px = getattr(p, path_x, [])
             py = getattr(p, path_y, [])
 
-            if p.name[-4:] == "skip":  # Skip plotting if process name ends with "skip"
+            if p.name[-4:] == "skip":  
                 linestyle = "--"
             else:
                 linestyle = "-"
@@ -169,8 +198,11 @@ def _plot_on_axis(ax, cycles, mode, log_x=False, log_y=False):
                 label_added = True
         
         # 2. Draw State Points (Dots)
-        # Iterating over .values() because points is now a dictionary
         for pt in cyc.points.values():
+            # Skip drawing the intermediate pumping points we flagged above
+            if pt.id in hidden_points:
+                continue
+                
             val_x = pt.props.get(pt_x)
             val_y = pt.props.get(pt_y)
             

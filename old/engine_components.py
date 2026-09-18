@@ -1,7 +1,7 @@
 from tracemalloc import start
 import math
 from dataclasses import dataclass
-from thermodynamics_test import *
+from thermodynamics import *
 from reports import *
 # from abc import ABC, abstractmethod
 
