@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0",
+  "description": "Three representative engine simulation test runs matching the classes and parameters in engine.py and thermodynamics.py.",
+  "test_runs": [
+    {
+      "name": "Inline4_Gasoline",
+      "description": "Naturally aspirated 2.0L inline-4 gasoline engine (near-Otto dual cycle, idealized closed pumping).",
+      "fluid": {
+        "name": "Air",
+        "R": 287.058,
+        "cp": 1005.0
+      },
+      "ambient_state": {
+        "id": 1,
+        "p": 101325.0,
+        "T": 298.15
+      },
+      "geometry": {
+        "bore": 0.086,
+        "stroke": 0.086,
+        "con_rod": 0.145,
+        "compression_ratio": 10.5,
+        "cylinders": 4
+      },
+      "components": [
+        {
+          "type": "Cylinder",
+          "name": "Main Cycle",
+          "compression_ratio": 10.5,
+          "pressure_ratio": 3.2,
+          "cutoff_ratio": 1.05,
+          "blowout": false
+        }
+      ],
+      "simulation": {
+        "rpm": 5500.0,
+        "tolerance": 0.01
+      }
+    },
+    {
+      "name": "Supercharged_V6_Intercooled",
+      "description": "Mechanically supercharged, intercooled 3.0L V6 gasoline engine (no exhaust turbine; uses virtual pumping work).",
+      "fluid": {
+        "name": "Air",
+        "R": 287.058,
+        "cp": 1005.0
+      },
+      "ambient_state": {
+        "id": 1,
+        "p": 101325.0,
+        "T": 300.0
+      },
+      "geometry": {
+        "bore": 0.088,
+        "stroke": 0.082,
+        "con_rod": 0.14,
+        "compression_ratio": 9.0,
+        "cylinders": 6
+      },
+      "components": [
+        {
+          "type": "Compressor",
+          "name": "Supercharger",
+          "pressure_ratio": 1.6
+        },
+        {
+          "type": "Intercooler",
+          "name": "Charge Air Cooler",
+          "delta_T": 35.0
+        },
+        {
+          "type": "Cylinder",
+          "name": "Main Cycle",
+          "compression_ratio": 9.0,
+          "pressure_ratio": 2.5,
+          "cutoff_ratio": 1.2,
+          "blowout": false
+        }
+      ],
+      "simulation": {
+        "rpm": 4500.0,
+        "tolerance": 0.01
+      }
+    },
+    {
+      "name": "Turbocharged_I4_Diesel",
+      "description": "Turbocharged, intercooled 2.0L inline-4 diesel engine (high-CR dual cycle with explicit pumping loop and balanced exhaust turbine).",
+      "fluid": {
+        "name": "Air",
+        "R": 287.058,
+        "cp": 1005.0
+      },
+      "ambient_state": {
+        "id": 1,
+        "p": 101325.0,
+        "T": 298.15
+      },
+      "geometry": {
+        "bore": 0.084,
+        "stroke": 0.09,
+        "con_rod": 0.148,
+        "compression_ratio": 16.5,
+        "cylinders": 4
+      },
+      "components": [
+        {
+          "type": "Compressor",
+          "name": "Turbo Compressor",
+          "pressure_ratio": 2.2
+        },
+        {
+          "type": "Intercooler",
+          "name": "Intercooler",
+          "delta_T": 55.0
+        },
+        {
+          "type": "Cylinder",
+          "name": "Main Cycle",
+          "compression_ratio": 16.5,
+          "pressure_ratio": 1.6,
+          "cutoff_ratio": 1.7,
+          "blowout": true
+        },
+        {
+          "type": "Turbine",
+          "name": "Exhaust Turbine",
+          "p_out": 101325.0,
+          "p_manifold_initial": 180000.0
+        }
+      ],
+      "simulation": {
+        "rpm": 2500.0,
+        "tolerance": 0.01
+      }
+    }
+  ]
+}
